@@ -87,8 +87,9 @@ class EnvConfigView(APIView):
             # 邮件(SMTP) —— 忘记密码自助重置用
             ("邮件 (SMTP)", "EMAIL_HOST", "SMTP 主机", False),
             ("邮件 (SMTP)", "EMAIL_PORT", "SMTP 端口", False),
-            ("邮件 (SMTP)", "EMAIL_HOST_USER", "发件账号", False),
+            ("邮件 (SMTP)", "EMAIL_HOST_USER", "SMTP 用户", False),
             ("邮件 (SMTP)", "EMAIL_HOST_PASSWORD", "SMTP 密码", True),
+            ("邮件 (SMTP)", "DEFAULT_FROM_EMAIL", "发件人", False),
             ("邮件 (SMTP)", "EMAIL_USE_SSL", "SSL", False),
             # 前端
             ("前端", "FRONTEND_BASE", "前端地址", False),

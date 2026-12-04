@@ -48,3 +48,16 @@ LOGIN_NO_CAPTCHA_AUTH = True
 ALLOWED_HOSTS = ["*"]
 # 列权限中排除App应用
 COLUMN_EXCLUDE_APPS = []
+
+# ================================================= #
+# ****************** 邮件 (Resend)  **************** #
+# ================================================= #
+# 发件人地址: 必须是 Resend 后台已验证域名下的邮箱
+RESEND_SMTP_USER = 'support@example.com'
+# Resend API Key(作为 SMTP 密码使用)
+RESEND_SMTP_API_KEY = 're_xxxxxxxxxxxxxxxxxxxxxxxx'
+# 465=SSL, 587=TLS
+RESEND_SMTP_PORT = 465
+
+# 前端地址(忘记密码/注册验证邮件里的链接用)
+FRONTEND_BASE = 'https://example.com'

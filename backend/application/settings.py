@@ -201,17 +201,17 @@ MEDIA_ROOT = os.path.join(str(BASE_DIR), "media")  # 项目下的目录(绝对�
 DEFAULT_FILE_STORAGE = "dvadmin.utils.cos_storage.MediaStorage"
 
 # =========================================================
-# 邮件(SMTP): 忘记密码自助重置; 配置在 conf/env.py SMTP_*
+# 邮件(Resend SMTP): 注册验证/忘记密码; 配置在 conf/env.py RESEND_*
 # =========================================================
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-EMAIL_HOST = SMTP_HOST
-EMAIL_PORT = int(SMTP_PORT or 465)
-EMAIL_HOST_USER = SMTP_USER
-EMAIL_HOST_PASSWORD = SMTP_PASS
+EMAIL_HOST = "smtp.resend.com"
+EMAIL_PORT = int(RESEND_SMTP_PORT or 465)
+EMAIL_HOST_USER = "resend"  # Resend SMTP 固定用户名
+EMAIL_HOST_PASSWORD = RESEND_SMTP_API_KEY
 EMAIL_USE_SSL = EMAIL_PORT == 465
 EMAIL_USE_TLS = EMAIL_PORT == 587
 EMAIL_TIMEOUT = 15
-DEFAULT_FROM_EMAIL = SMTP_USER
+DEFAULT_FROM_EMAIL = f"proNotify <{RESEND_SMTP_USER}>"
 # 前端地址(重置链接用), 生产改为正式域名: 在 conf/env.py 的 FRONTEND_BASE 修改
 FRONTEND_BASE = FRONTEND_BASE
 MEDIA_URL = "/media/"  # 跟STATIC_URL类似，指定用户可以通过这个url找到文件
