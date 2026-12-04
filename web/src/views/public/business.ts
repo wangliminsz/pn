@@ -4,7 +4,7 @@ export const BUSINESS = {
 	productName: 'proNotify',
 	legalName: 'Ant Global Property Co., Ltd.',
 	contactName: 'Daisy Chan',
-	address: 'Interchange 21 Building, Asoke, Bangkok 10110',
+	address: 'Interchange 21 Building, 399 Sukhumvit Road, Khlong Toei Nuea, Watthana, Bangkok 10110',
 	phone: '+66 095 963 6888',
 	email: 'antglobalproperty3@gmail.com',
 	website: 'https://pronotify.site',
