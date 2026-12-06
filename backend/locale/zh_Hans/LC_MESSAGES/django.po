@@ -648,8 +648,8 @@ msgstr "App '{}' 下未找到 views 模块"
 msgid "Not in dev/test mode, cannot simulate"
 msgstr "非开发/测试模式，不可模拟"
 
-msgid "Omise did not return a QR code"
-msgstr "Omise 未返回二维码"
+msgid "Payment gateway did not return a QR code"
+msgstr "支付网关未返回二维码"
 
 msgid "Only superuser or this tenant manager can reset password"
 msgstr "仅超管或本租户经理可重置密码"

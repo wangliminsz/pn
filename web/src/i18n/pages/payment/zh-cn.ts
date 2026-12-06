@@ -3,7 +3,7 @@ export default {
         pages: {
             payment: {
                 title: '续费支付',
-                sub: 'Pay with Omise PromptPay · 支付后到期时间自动顺延一年',
+                sub: 'Pay with PromptPay · 支付后到期时间自动顺延一年',
                 loading: '加载中…',
                 gatewayDisabled: '支付网关未启用，请联系管理员。',
                 backToWorkbench: '返回工作台',

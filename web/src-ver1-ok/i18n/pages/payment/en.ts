@@ -3,7 +3,7 @@ export default {
         pages: {
             payment: {
                 title: 'Renewal Payment',
-                sub: 'Pay with Omise PromptPay · Expiry is automatically extended by one year after payment',
+                sub: 'Pay with PromptPay · Expiry is automatically extended by one year after payment',
                 loading: 'Loading…',
                 gatewayDisabled: 'Payment gateway is disabled, please contact administrator.',
                 backToWorkbench: 'Back to Workbench',

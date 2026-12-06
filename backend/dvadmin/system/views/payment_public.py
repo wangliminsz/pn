@@ -38,5 +38,5 @@ class PublicPaymentConfigView(APIView):
             "currency": "THB",
             "renew_days": _positive_int("PAYMENT_RENEW_DAYS", DEFAULT_RENEW_DAYS),
             "auto_renew": False,
-            "payment_method": "PromptPay QR via Omise",
+            "payment_method": "PromptPay QR",
         })

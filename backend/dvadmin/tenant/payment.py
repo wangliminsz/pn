@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-租户续费支付(Omise PromptPay)
+租户续费支付(PromptPay)
 - 到期租户在前端「已到期」标签点击进入支付页
-- 创建 Omise PromptPay charge 拿到二维码; 前端轮询状态
-- Omise webhook(charge.complete) 回调成功后, 将租户到期时间 +1 年(PAYMENT_RENEW_DAYS)
-- 开发模式(PAYMENT_DEV_SIMULATE=True 且未配 Omise 密钥): 生成测试二维码 + /simulate/ 模拟支付成功
+- 创建 PromptPay charge 拿到二维码; 前端轮询状态
+- 支付网关 webhook(charge.complete) 回调成功后, 将租户到期时间 +1 年(PAYMENT_RENEW_DAYS)
+- 开发模式(PAYMENT_DEV_SIMULATE=True 且未配支付网关密钥): 生成测试二维码 + /simulate/ 模拟支付成功
 """
 import base64
 import hashlib
@@ -38,7 +38,7 @@ def _payment_enabled():
 
 
 def _amount_satang():
-    """支付金额(Omise 单位=泰铢*100)"""
+    """支付金额(支付单位=泰铢*100)"""
     thb = int(getattr(settings, "PAYMENT_AMOUNT_THB", 0) or 0)
     return max(0, thb * 100)
 
@@ -53,7 +53,7 @@ def _expire_seconds():
 
 
 def _is_dev_mode():
-    """离线开发模式: 未启用支付 或 未配任何 Omise 密钥(此时生成本地伪二维码)"""
+    """离线开发模式: 未启用支付 或 未配任何支付网关密钥(此时生成本地伪二维码)"""
     if not _payment_enabled():
         return True
     if not getattr(settings, "OMISE_SECRET_KEY", ""):
@@ -62,7 +62,7 @@ def _is_dev_mode():
 
 
 def _is_test_mode():
-    """测试模式: 使用 Omise test 密钥(可调用 /simulate/ 模拟支付成功)"""
+    """测试模式: 使用支付网关 test 密钥(可调用 /simulate/ 模拟支付成功)"""
     if not _payment_enabled():
         return False
     secret = getattr(settings, "OMISE_SECRET_KEY", "") or ""
@@ -76,13 +76,13 @@ def _is_live_mode():
 
 def verify_webhook_signature(raw_body, signature_header, timestamp_header):
     """
-    校验 Omise webhook 签名(HMAC-SHA256, 常量时间比较)。
+    校验支付网关 webhook 签名(HMAC-SHA256, 常量时间比较)。
 
-    Omise 用 Base64 编码的 webhook secret 对 `{timestamp}.{raw_body}` 做 HMAC-SHA256,
-    结果以 hex 字符串放在 `Omise-Signature` 头(轮换期间逗号分隔多个签名)。
+    支付网关用 Base64 编码的 webhook secret 对 `{timestamp}.{raw_body}` 做 HMAC-SHA256,
+    结果以 hex 字符串放在签名请求头中(轮换期间逗号分隔多个签名)。
     - raw_body: 原始请求体字节(bytes), 严禁用解析后的 JSON
-    - signature_header: HTTP 头 `Omise-Signature` 的值
-    - timestamp_header: HTTP 头 `Omise-Signature-Timestamp` 的值
+    - signature_header: HTTP 签名头的值
+    - timestamp_header: HTTP 时间戳头的值
 
     返回 (ok: bool, reason: str):
       ok=True  签名有效
@@ -306,7 +306,7 @@ def _activate_signup_user(user, extend_days=None, paid=False):
 
 
 def _mark_failed(payment, via_omise=True):
-    """支付失败/超时: 将该 charge 在 Omise 标记为 failed + 本地记录失败(幂等)"""
+    """支付失败/超时: 将该 charge 在支付网关标记为 failed + 本地记录失败(幂等)"""
     if payment.status == "failed":
         return payment, False
     if via_omise and not _is_dev_mode() and payment.status == "pending":
@@ -321,9 +321,9 @@ def _mark_failed(payment, via_omise=True):
                 if resp.status_code == 200:
                     logger.info("[PAYMENT] 已将 charge 标记为失败: %s", payment.charge_id)
                 else:
-                    logger.warning("[PAYMENT] Omise 标记失败失败 %s: %s", resp.status_code, resp.text[:200])
+                    logger.warning("[PAYMENT] 支付网关标记失败失败 %s: %s", resp.status_code, resp.text[:200])
             except requests.RequestException as e:
-                logger.warning("[PAYMENT] Omise 标记失败请求出错: %s", e)
+                logger.warning("[PAYMENT] 支付网关标记失败请求出错: %s", e)
     payment.status = "failed"
     payment.save(update_fields=["status"])
     logger.info("[PAYMENT] tenant=%s charge=%s 支付失败/超时", payment.tenant.name if payment.tenant else "-", payment.charge_id)
@@ -341,10 +341,10 @@ def _is_expired(payment):
 
 
 def _create_omise_charge(amount_satang, metadata=None, expire_seconds=None):
-    """调用 Omise REST API 创建 PromptPay charge, 返回 (ok, data|error)"""
+    """调用支付网关 REST API 创建 PromptPay charge, 返回 (ok, data|error)"""
     secret = getattr(settings, "OMISE_SECRET_KEY", "")
     if not secret:
-        return False, {"error": "Omise 未配置密钥"}
+        return False, {"error": "支付网关未配置密钥"}
     api_version = getattr(settings, "OMISE_API_VERSION", "2019-05-29")
     payload = {
         "amount": amount_satang,
@@ -365,11 +365,11 @@ def _create_omise_charge(amount_satang, metadata=None, expire_seconds=None):
             timeout=20,
         )
     except requests.RequestException as e:
-        logger.warning("[PAYMENT] Omise 请求失败: %s", e)
-        return False, {"error": "无法连接 Omise"}
+        logger.warning("[PAYMENT] 支付网关请求失败: %s", e)
+        return False, {"error": "无法连接支付网关"}
     if resp.status_code not in (200, 201):
-        logger.warning("[PAYMENT] Omise 创建 charge 失败 %s: %s", resp.status_code, resp.text[:300])
-        return False, {"error": f"Omise 创建 charge 失败({resp.status_code})"}
+        logger.warning("[PAYMENT] 支付网关创建 charge 失败 %s: %s", resp.status_code, resp.text[:300])
+        return False, {"error": f"支付网关创建 charge 失败({resp.status_code})"}
     data = resp.json()
     return True, data
 
@@ -455,7 +455,7 @@ class CreatePromptPayView(APIView):
             charge_id = data.get("id")
             qr_url = (data.get("source") or {}).get("scannable_code", {}).get("image", {}).get("download_uri")
             if not qr_url:
-                return ErrorResponse(msg=_("Omise did not return a QR code"))
+                return ErrorResponse(msg=_("Payment gateway did not return a QR code"))
 
         payment = TenantPayment.objects.create(
             tenant=tenant,
@@ -519,7 +519,7 @@ class CreateSignupPromptPayView(APIView):
             charge_id = data.get("id")
             qr_url = (data.get("source") or {}).get("scannable_code", {}).get("image", {}).get("download_uri")
             if not qr_url:
-                return ErrorResponse(msg=_("Omise did not return a QR code"))
+                return ErrorResponse(msg=_("Payment gateway did not return a QR code"))
 
         payment = TenantPayment.objects.create(
             purpose="signup",
@@ -575,7 +575,7 @@ class PaymentStatusView(APIView):
                 if tenant is None or payment.tenant_id != tenant.id:
                     return ErrorResponse(msg=_("No permission to view this payment record"))
 
-        # 非 dev 模式: 主动向 Omise 查询一次最新状态
+        # 非 dev 模式: 主动向支付网关查询一次最新状态
         if not _is_dev_mode() and payment.status == "pending":
             try:
                 secret = getattr(settings, "OMISE_SECRET_KEY", "")
@@ -589,12 +589,12 @@ class PaymentStatusView(APIView):
                     if data.get("status") == "successful":
                         _mark_paid(payment)
             except requests.RequestException as e:
-                logger.warning("[PAYMENT] 查询 Omise charge 失败: %s", e)
+                logger.warning("[PAYMENT] 查询支付网关 charge 失败: %s", e)
 
         now = timezone.now()
         expired = _is_expired(payment)
         if expired:
-            # 超时未支付: 自动在 Omise 标记失败 + 本地记录失败(幂等, 只做一次)
+            # 超时未支付: 自动在支付网关标记失败 + 本地记录失败(幂等, 只做一次)
             _mark_failed(payment)
         return SuccessResponse(data={
             "payment_id": payment.id,
@@ -611,15 +611,15 @@ class PaymentStatusView(APIView):
 
 
 class PaymentWebhookView(APIView):
-    """Omise webhook 回调: charge.complete -> 支付成功续期
+    """支付网关 webhook 回调: charge.complete -> 支付成功续期
     URL: POST /api/tenant/payment/webhook/
 
-    安全: 优先校验 `Omise-Signature`(HMAC-SHA256)。若未配置 OMISE_WEBHOOK_SECRET,
-    则退回「事件验证」——回查 Omise 该 charge 的真实状态, 仅 successful 才续期,
+    安全: 优先校验签名请求头(HMAC-SHA256)。若未配置 webhook 密钥,
+    则退回「事件验证」——回查支付网关该 charge 的真实状态, 仅 successful 才续期,
     杜绝伪造 body 直接续期/建租户。
     """
 
-    permission_classes = []  # 无鉴权, 由 Omise 带签名回调(签名校验见 post)
+    permission_classes = []  # 无鉴权, 由支付网关带签名回调(签名校验见 post)
 
     def post(self, request):
         signature = request.META.get("HTTP_OMISE_SIGNATURE", "")
@@ -660,8 +660,8 @@ class PaymentWebhookView(APIView):
 
     def _verify_with_omise(self, event):
         """
-        事件验证兜底(未配置 OMISE_WEBHOOK_SECRET 时): 拿 body 里的 charge_id 回查 Omise,
-        仅当该 charge 在 Omise 侧确认为 successful 才信任, 否则拒绝。防止伪造 body 直接续期/建租户。
+        事件验证兜底(未配置 webhook 密钥时): 拿 body 里的 charge_id 回查支付网关,
+        仅当该 charge 在支付网关侧确认为 successful 才信任, 否则拒绝。防止伪造 body 直接续期/建租户。
         """
         if not isinstance(event, dict):
             return False
@@ -687,7 +687,7 @@ class PaymentWebhookView(APIView):
 
 class SimulatePayView(APIView):
     """开发/测试模式专用: 模拟某笔 charge 支付成功(等价于触发 webhook)
-    - dev 模式(无密钥)或 test 模式(Omise test 密钥)可用; live 模式禁用"""
+    - dev 模式(无密钥)或 test 模式(支付网关 test 密钥)可用; live 模式禁用"""
 
     permission_classes = [IsAuthenticated]
 

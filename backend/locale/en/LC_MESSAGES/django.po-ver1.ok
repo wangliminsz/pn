@@ -640,8 +640,8 @@ msgstr "No views module found under App '{}'"
 msgid "Not in dev/test mode, cannot simulate"
 msgstr "Not in dev/test mode, cannot simulate"
 
-msgid "Omise did not return a QR code"
-msgstr "Omise did not return a QR code"
+msgid "Payment gateway did not return a QR code"
+msgstr "Payment gateway did not return a QR code"
 
 msgid "Only superuser or this tenant manager can reset password"
 msgstr "Only superuser or this tenant manager can reset password"

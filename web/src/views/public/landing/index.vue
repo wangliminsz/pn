@@ -131,7 +131,7 @@
 					<li>
 						<span class="step-num">2</span>
 						<h3>Pay for {{ plan.billingDays }} days</h3>
-						<p>Scan the PromptPay QR on the checkout page. Payment is processed securely by Omise. No card details are stored by proNotify.</p>
+						<p>Scan the PromptPay QR on the checkout page. Payment is processed securely. No card details are stored by proNotify.</p>
 					</li>
 					<li>
 						<span class="step-num">3</span>

@@ -88,9 +88,9 @@ class TenantModel(CoreModel):
 
 class TenantPayment(CoreModel):
     """
-    租户续费支付记录(Omise PromptPay)
+    租户续费支付记录(PromptPay)
     - 每次进入支付页可发起一笔 charge, 完成后到期时间+1年
-    - charge_id 来自 Omise(dev 模式为本地伪 ID)
+    - charge_id 来自支付网关(dev 模式为本地伪 ID)
     """
     STATUS_CHOICES = (
         ('pending', '待支付'),
@@ -123,8 +123,8 @@ class TenantPayment(CoreModel):
         db_constraint=False,
         related_name="signup_payments",
     )
-    charge_id = models.CharField(max_length=128, unique=True, verbose_name=_("Omise Charge ID"),
-                                 help_text="Omise Charge ID(dev 模式为本地伪 ID)")
+    charge_id = models.CharField(max_length=128, unique=True, verbose_name=_("PromptPay Charge ID"),
+                                 help_text="PromptPay Charge ID(dev 模式为本地伪 ID)")
     amount = models.BigIntegerField(default=0, verbose_name=_("支付金额(泰铢, 最小单位 satang)"),
                                     help_text="支付金额, 单位=泰铢的1/100")
     currency = models.CharField(max_length=8, default='thb', verbose_name=_("币种"))

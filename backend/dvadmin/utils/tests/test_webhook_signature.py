@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Omise webhook 签名验签的单元测试(纯函数, 不依赖 DB)。"""
+"""支付网关 webhook 签名验签的单元测试(纯函数, 不依赖 DB)。"""
 import base64
 import hashlib
 import hmac
@@ -11,7 +11,7 @@ from dvadmin.tenant.payment import verify_webhook_signature
 
 
 def _make_signature(secret: str, raw_body: bytes, timestamp: str) -> str:
-    """按 Omise 文档生成 HMAC-SHA256 hex 签名, 便于测试。"""
+    """按支付网关文档生成 HMAC-SHA256 hex 签名, 便于测试。"""
     key = base64.b64decode(secret)
     signed_payload = f"{timestamp}.".encode("utf-8") + raw_body
     return hmac.new(key, signed_payload, hashlib.sha256).hexdigest()

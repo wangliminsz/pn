@@ -55,7 +55,7 @@
 						<router-link to="/login" class="btn ghost wide">Already have an account? Sign in</router-link>
 					</div>
 					<p class="fine">
-						After email verification you will be taken to a secure Omise PromptPay page to complete payment. Your plan activates after the payment is confirmed.
+						After email verification you will be taken to a secure PromptPay page to complete payment. Your plan activates after the payment is confirmed.
 					</p>
 				</section>
 
@@ -65,7 +65,7 @@
 						<ol class="steps">
 							<li><span>1</span><div><b>Create your account</b><small>Enter your email, company name and password.</small></div></li>
 							<li><span>2</span><div><b>Verify your email</b><small>Click the verification link sent to your inbox.</small></div></li>
-							<li><span>3</span><div><b>Scan the PromptPay QR</b><small>Pay {{ formatTHB(plan.priceTHB) }} securely through Omise.</small></div></li>
+							<li><span>3</span><div><b>Scan the PromptPay QR</b><small>Pay {{ formatTHB(plan.priceTHB) }} securely.</small></div></li>
 							<li><span>4</span><div><b>Start adding properties</b><small>Your workspace is ready once payment is confirmed.</small></div></li>
 						</ol>
 					</section>
@@ -74,7 +74,7 @@
 						<h2>Auto-renewal &amp; cancellation</h2>
 						<p><b>No auto-renewal.</b> This is a one-time payment for {{ plan.billingDays }} days. proNotify does not store your payment details and will not charge you automatically.</p>
 						<p>Your plan ends after {{ plan.billingDays }} days. To continue, you can manually purchase another term. You may cancel future renewal by emailing <a :href="`mailto:${BUSINESS.email}`">{{ BUSINESS.email }}</a> at least 7 days before the end of the current term. Access continues until the end of the paid term.</p>
-						<p>Refunds are handled under our <a :href="LEGAL_LINKS.refund">Cancellation &amp; Refund Policy</a>. Approved refunds are returned to the original payment method via Omise.</p>
+						<p>Refunds are handled under our <a :href="LEGAL_LINKS.refund">Cancellation &amp; Refund Policy</a>. Approved refunds are returned to the original payment method.</p>
 					</section>
 
 					<section class="card contact">

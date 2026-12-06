@@ -26,7 +26,7 @@ export function GetPaymentStatus(charge_id: string) {
 	});
 }
 
-// 开发模式: 模拟支付成功(等价于触发 Omise webhook)
+// 开发模式: 模拟支付成功(等价于触发支付网关 webhook)
 export function SimulatePayment(charge_id: string) {
 	return request({
 		url: '/api/tenant/payment/simulate/',

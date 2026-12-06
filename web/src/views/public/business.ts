@@ -18,7 +18,7 @@ export const PLAN = {
 	billingDays: 365,
 	currency: 'THB',
 	autoRenew: false,
-	paymentMethod: 'PromptPay QR via Omise'
+	paymentMethod: 'PromptPay QR'
 };
 
 export const LEGAL_LINKS = {

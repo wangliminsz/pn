@@ -159,7 +159,7 @@ const doStatus = async (charge_id: string) => {
 				stopCountdown();
 				if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
 			} else if (res.data.failed || res.data.expired) {
-				// 后端已超时自动标记失败(含 Omise mark_as_failed)
+				// 后端已超时自动标记失败(含支付网关 mark_as_failed)
 				chargeFailed.value = true;
 				polling.value = false;
 				stopCountdown();
