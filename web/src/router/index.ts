@@ -30,6 +30,14 @@ const {themeConfig} = storeToRefs(storesThemeConfig);
 const {isRequestRoutes} = themeConfig.value;
 import {useUserInfo} from "/@/stores/userInfo";
 const { userInfos } = storeToRefs(useUserInfo());
+import {
+	clearAuth,
+	getRefreshToken,
+	handleAuthExpired,
+	isPublicAuthPath,
+	isTokenExpired,
+	refreshAccessToken,
+} from '/@/utils/auth';
 
 /**
  * 创建一个可以被 Vue 应用程序使用的路由实例
@@ -142,7 +150,25 @@ router.beforeEach(async (to, from, next) => {
     checkToken()
     NProgress.configure({showSpinner: false});
     if (to.meta.title) NProgress.start();
-    const token = Session.get('token');
+    let token = Session.get('token');
+    // 主动校验 JWT 是否过期：能续期则静默续期，否则直接引导重新登录(避免整页并发 401 刷屏)
+    if (token && isTokenExpired(token)) {
+        if (isPublicAuthPath(to.path)) {
+            // 登录/注册等公开页不应带着过期 token 继续走后面的"已登录"分支
+            clearAuth();
+            token = null;
+        } else {
+            const refreshed = getRefreshToken() ? await refreshAccessToken() : null;
+            if (refreshed) {
+                token = refreshed;
+            } else {
+                handleAuthExpired({navigate: false});
+                next({path: '/login', query: to.path === '/' ? {} : {redirect: to.fullPath}});
+                NProgress.done();
+                return;
+            }
+        }
+    }
     const publicPaths = ['/login', '/signup', '/signup/check', '/signup/verify', '/welcome', '/checkout'];
     if (!token && to.path === '/') {
         next('/welcome');

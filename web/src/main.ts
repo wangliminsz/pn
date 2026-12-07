@@ -34,6 +34,7 @@ import 'vxe-table/lib/style.css'
 
 import '/@/assets/style/reset.scss';
 import 'element-tree-line/dist/style.css'
+import { initAuthLifecycle } from '/@/utils/auth';
 
 let forIconfont = analyzingIconForIconfont(iconfont); //解析class
 iconList.addIcon(forIconfont.list); // 添加iconfont dvadmin3的icon
@@ -41,6 +42,7 @@ iconList.addIcon(elementPlus); // 添加element plus的图标
 iconList.addIcon(fontAwesome470); // 添加fontAwesome 470版本的图标
 
 let app = createApp(App);
+initAuthLifecycle();
 
 // scanAndInstallPlugins(app); // 已停用(见上方 import 注释)
 
