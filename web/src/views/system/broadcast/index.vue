@@ -57,7 +57,7 @@
 				v-model="message"
 				type="textarea"
 				:rows="scopeMode === 'select' ? 8 : 12"
-				maxlength="800"
+				maxlength="1200"
 				show-word-limit
 				:placeholder="$t('message.pages.broadcast.messagePlaceholder')"
 			/>

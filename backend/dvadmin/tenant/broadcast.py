@@ -135,8 +135,8 @@ class BroadcastSendView(APIView):
         message = (request.data.get("message") or "").strip()
         if not message:
             return SuccessResponse(data={"ok": False, "error": _("Message content is empty")})
-        if len(message) > 800:
-            return SuccessResponse(data={"ok": False, "error": _("Message content cannot exceed 800 characters")})
+        if len(message) > 1200:
+            return SuccessResponse(data={"ok": False, "error": _("Message content cannot exceed 1200 characters")})
 
         property_ids = _safe_property_ids(request.data)
         props = list(_target_groups(tenant, property_ids))
