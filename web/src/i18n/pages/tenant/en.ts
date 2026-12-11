@@ -50,6 +50,7 @@ export default {
                     lineBotPh: 'Select the LINE Bot assigned to this tenant',
                     botLabel: '{name} ({code}) · Owned by: {owner}',
                     botOther: 'other',
+                    botUnassigned: 'unassigned',
                     googleId: 'Google ID',
                     googleIdPh: 'Google Calendar ID shared to the service account',
                     expire: 'Expire Time',

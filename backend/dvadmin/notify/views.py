@@ -306,6 +306,15 @@ class LineBotViewSet(CustomModelViewSet):
         qs = super().get_queryset()
         user = self.request.user
         if getattr(user, "is_superuser", False):
+            # 租户编辑弹窗: 只返回「未分配 + 当前租户已分配」的 Bot
+            # assignable_for=0 表示新增租户, 只看未分配的
+            assignable_for = self.request.query_params.get("assignable_for")
+            if assignable_for not in (None, ""):
+                try:
+                    tenant_id = int(assignable_for)
+                except (TypeError, ValueError):
+                    tenant_id = 0
+                qs = qs.filter(models.Q(tenant__isnull=True) | models.Q(tenant_id=tenant_id))
             return qs
         tenant = getattr(user, "tenant", None)
         if tenant is None:

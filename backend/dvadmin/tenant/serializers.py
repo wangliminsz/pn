@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 from django.utils.translation import gettext_lazy as _
@@ -82,23 +83,34 @@ class TenantSerializer(CustomModelSerializer):
         if bot_ids is None:
             return
         from dvadmin.notify.models import LineBot
-        # 先清空本租户已分配的, 再按选中重新分配
-        LineBot.objects.filter(tenant=tenant).update(tenant=None)
-        if bot_ids:
-            LineBot.objects.filter(id__in=bot_ids).update(tenant=tenant)
+        with transaction.atomic():
+            # 一个 Bot 只能属于一个租户: 拒绝抢占其它租户的 Bot
+            if bot_ids:
+                bots = list(LineBot.objects.select_for_update().filter(id__in=bot_ids))
+                conflicts = [b.name for b in bots if b.tenant_id and b.tenant_id != tenant.id]
+                if conflicts:
+                    raise serializers.ValidationError({
+                        "line_bot_ids": _("LINE Bot already assigned to another tenant: {}").format(", ".join(conflicts))
+                    })
+            # 先清空本租户已分配的, 再按选中重新分配(只分配给当前未占用的 Bot)
+            LineBot.objects.filter(tenant=tenant).update(tenant=None)
+            if bot_ids:
+                LineBot.objects.filter(id__in=bot_ids, tenant__isnull=True).update(tenant=tenant)
 
     def create(self, validated_data):
         bot_ids = validated_data.pop("line_bot_ids", None)
         if not validated_data.get("referral_code"):
             validated_data["referral_code"] = Tenant.make_referral_code()
-        instance = super().create(validated_data)
-        self._sync_line_bots(instance, bot_ids)
+        with transaction.atomic():
+            instance = super().create(validated_data)
+            self._sync_line_bots(instance, bot_ids)
         return instance
 
     def update(self, instance, validated_data):
         bot_ids = validated_data.pop("line_bot_ids", None)
-        instance = super().update(instance, validated_data)
-        self._sync_line_bots(instance, bot_ids)
+        with transaction.atomic():
+            instance = super().update(instance, validated_data)
+            self._sync_line_bots(instance, bot_ids)
         return instance
 
 

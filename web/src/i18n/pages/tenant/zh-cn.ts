@@ -50,6 +50,7 @@ export default {
                     lineBotPh: '选择分配给该租户的 LINE Bot',
                     botLabel: '{name}（{code}）· 归属:{owner}',
                     botOther: '其他',
+                    botUnassigned: '未分配',
                     googleId: 'Google ID',
                     googleIdPh: '共享给服务账号的 Google 日历 ID',
                     expire: '到期时间',

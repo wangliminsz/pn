@@ -102,8 +102,8 @@
 				<el-form-item :label="$t('message.pages.tenant.dialog.lineBot')">
 					<el-select v-model="form.line_bot_ids" multiple clearable filterable :placeholder="$t('message.pages.tenant.dialog.lineBotPh')"
 						style="width:100%">
-						<el-option v-for="b in bots" :key="b.id" :value="b.id"
-							:label="$t('message.pages.tenant.dialog.botLabel', { name: b.name, code: b.bot_code, owner: b.tenant_name || $t('message.pages.tenant.dialog.botOther') })" />
+						<el-option v-for="b in availableBots" :key="b.id" :value="b.id"
+							:label="$t('message.pages.tenant.dialog.botLabel', { name: b.name, code: b.bot_code, owner: b.tenant_name || $t('message.pages.tenant.dialog.botUnassigned') })" />
 					</el-select>
 				</el-form-item>
 
@@ -142,7 +142,7 @@
 </template>
 
 <script lang="ts" setup name="adminTenant">
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import * as api from '/@/views/system/tenant/api';
@@ -164,9 +164,10 @@ const orgVisible = ref(false);
 const orgTenant = ref<any>(null);
 const bots = ref<any[]>([]);
 
-const loadBots = async () => {
+const loadBots = async (tenantId = 0) => {
 	try {
-		const res: any = await GetLineBots({ page: 1, limit: 10000, name: '' });
+		// assignable_for=0 → 只取未分配; 编辑租户时 → 未分配 + 该租户已分配
+		const res: any = await GetLineBots({ page: 1, limit: 10000, name: '', assignable_for: tenantId || 0 });
 		bots.value = (res.data || []).map((b: any) => ({ ...b, tenant_name: b.tenant_info || '' }));
 	} catch (e) {
 		console.error(e);
@@ -189,6 +190,11 @@ const emptyForm = () => ({
 	line_bot_ids: [] as number[],
 });
 const form = ref<any>(emptyForm());
+
+// 可选的 LINE Bot: 未分配的 + 当前编辑租户已分配的; 已归属其它租户的不显示
+const availableBots = computed(() =>
+	bots.value.filter((b: any) => !b.tenant || (form.value.id && b.tenant === form.value.id))
+);
 
 // 序列化器返回的是显示标签(试用客户/正式客户), 这里做兼容
 const planLabel = (v: string) => {
@@ -267,14 +273,15 @@ const onInput = (val: string) => {
 	}
 };
 
-const openAdd = () => {
+const openAdd = async () => {
+	await loadBots(0);
 	form.value = emptyForm();
 	dialogVisible.value = true;
 };
 
 const openEdit = async (row: any) => {
-	// 每次编辑前刷新 bot 列表, 保证"已分配给本租户的 bot"能准确预选(避免旧列表导致误清空)
-	await loadBots();
+	// 只加载「未分配 + 当前租户已分配」的 bot, 保证准确预选且不会显示别人的 bot
+	await loadBots(row.id);
 	form.value = { ...emptyForm(), ...row, plan_type: planToRaw(row.plan_type) };
 	// 预选该租户已分配的 LINE Bot
 	form.value.line_bot_ids = bots.value.filter((b: any) => b.tenant === row.id).map((b: any) => b.id);
@@ -365,7 +372,6 @@ const del = async () => {
 
 onMounted(() => {
 	load();
-	loadBots();
 });
 </script>
 
