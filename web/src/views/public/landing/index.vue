@@ -29,7 +29,7 @@
 							proNotify keeps every room, lease, rent cycle and document in one place, then sends the right reminder to the right LINE group and syncs your Google Calendar. No more manual follow-ups.
 						</p>
 						<div class="hero-actions">
-							<router-link to="/checkout" class="btn primary lg">Start annual plan — {{ formatTHB(plan.priceTHB) }}</router-link>
+							<router-link to="/checkout" class="btn primary lg">Start annual plan — {{ plan.currencySymbol }}{{ plan.price.toLocaleString('en-US') }}</router-link>
 							<router-link to="/login" class="btn ghost lg">Sign in</router-link>
 						</div>
 						<p class="micro">
@@ -37,7 +37,7 @@
 						</p>
 						<p class="thai">
 							ระบบแจ้งเตือนค่าเช่าอัตโนมัติสำหรับนายหน้าอสังหาริมทรัพย์ในประเทศไทย<br />
-							แพ็กเกจรายปี ฿{{ plan.priceTHB.toLocaleString('en-US') }} ต่อ {{ plan.billingDays }} วัน · ชำระครั้งเดียว · ไม่ต่ออายุอัตโนมัติ
+							แพ็กเกจรายปี {{ plan.currencySymbol }}{{ plan.price.toLocaleString('en-US') }} ต่อ {{ plan.billingDays }} วัน · ชำระครั้งเดียว · ไม่ต่ออายุอัตโนมัติ
 						</p>
 					</div>
 					<div class="hero-card" aria-label="Product preview">
@@ -131,7 +131,7 @@
 					<li>
 						<span class="step-num">2</span>
 						<h3>Pay for {{ plan.billingDays }} days</h3>
-						<p>Scan the PromptPay QR on the checkout page. Payment is processed securely. No card details are stored by proNotify.</p>
+						<p>Complete the payment on the checkout page with {{ plan.paymentMethod }}. Payment is processed securely by our payment provider; proNotify does not store your payment details.</p>
 					</li>
 					<li>
 						<span class="step-num">3</span>
@@ -159,9 +159,9 @@
 							<span class="plan-badge">{{ plan.billingDays }} days</span>
 						</div>
 						<div class="price">
-							<span class="currency">฿</span>
-							<span class="amount">{{ plan.priceTHB.toLocaleString('en-US') }}</span>
-							<span class="per">THB / year</span>
+							<span class="currency">{{ plan.currencySymbol }}</span>
+							<span class="amount">{{ plan.price.toLocaleString('en-US') }}</span>
+							<span class="per">{{ plan.currency }} / year</span>
 						</div>
 						<p class="price-desc">A one-time annual payment for your agency workspace. This plan does <b>not</b> renew automatically.</p>
 						<ul class="price-list">
@@ -184,7 +184,7 @@
 							</div>
 							<div>
 								<dt>Price</dt>
-								<dd>{{ formatTHB(plan.priceTHB) }} (Thai Baht) per {{ plan.billingDays }}-day term.</dd>
+								<dd>{{ plan.currencySymbol }}{{ plan.price.toLocaleString('en-US') }} ({{ plan.currency }}) per {{ plan.billingDays }}-day term.</dd>
 							</div>
 							<div>
 								<dt>Auto-renewal</dt>
@@ -220,17 +220,17 @@
 							<b>{{ plan.name }}</b>
 							<small>{{ plan.billingDays }}-day access · one-time payment · no auto-renewal</small>
 						</div>
-						<span class="checkout-price">{{ formatTHB(plan.priceTHB) }}</span>
+						<span class="checkout-price">{{ plan.currencySymbol }}{{ plan.price.toLocaleString('en-US') }}</span>
 					</div>
 					<div class="checkout-lines">
 						<div><span>Billing period</span><b>{{ plan.billingDays }} days</b></div>
 						<div><span>Payment method</span><b>{{ plan.paymentMethod }}</b></div>
 						<div><span>Auto-renewal</span><b>Not enabled</b></div>
-						<div><span>Currency</span><b>THB (Thai Baht)</b></div>
+						<div><span>Currency</span><b>{{ plan.currency }}</b></div>
 					</div>
 					<div class="checkout-total">
 						<span>Total due today</span>
-						<b>{{ formatTHB(plan.priceTHB) }}</b>
+						<b>{{ plan.currencySymbol }}{{ plan.price.toLocaleString('en-US') }}</b>
 					</div>
 					<div class="checkout-actions">
 						<router-link to="/checkout" class="btn primary wide">Open checkout</router-link>
@@ -317,7 +317,7 @@
 import { onMounted, ref } from 'vue';
 import logo from '/@/assets/img/proNotify_logo_trans.png';
 import { NextLoading } from '/@/utils/loading';
-import { BUSINESS, PLAN, LEGAL_LINKS, formatTHB, fetchPublicPlan } from '/@/views/public/business';
+import { BUSINESS, PLAN, LEGAL_LINKS, fetchPublicPlan } from '/@/views/public/business';
 
 const plan = ref({ ...PLAN });
 

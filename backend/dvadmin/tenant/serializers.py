@@ -8,13 +8,18 @@ from dvadmin.utils.serializers import CustomModelSerializer
 
 
 def _tenant_expired(obj):
-    """是否已到期/停用(与 notify.services._trial_active 一致)"""
+    """页面展示用: 是否已到期/停用(到期后仍允许使用, 只显示红色提醒)"""
     if not getattr(obj, "is_active", True):
         return True
     expire_time = getattr(obj, "expire_time", None)
     if expire_time and expire_time < timezone.now():
         return True
     return False
+
+
+def _tenant_blocked(obj):
+    """真正阻止业务操作: 只有管理员停用 is_active=False 才阻止; 到期本身不锁功能"""
+    return not getattr(obj, "is_active", True)
 
 
 class TenantSerializer(CustomModelSerializer):

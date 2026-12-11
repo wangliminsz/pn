@@ -32,9 +32,16 @@ const viteConfig = defineConfig((mode: ConfigEnv) => {
 		server: {
 			host: '0.0.0.0',
 			port: env.VITE_PORT as unknown as number,
+			// 本地用 ngrok/内网穿透访问时允许这些域名(Vite 默认会 Blocked request)
+			allowedHosts: ['.ngrok-free.app', '.ngrok.app', '.ngrok.io', 'localhost', '127.0.0.1'],
 			open: false,
 			hmr: true,
 			proxy: {
+				// 静态 legal 页面用相对 /api 读取支付配置; 本地/ngrok 由 Vite 转发到 Django
+				'/api': {
+					target: 'http://127.0.0.1:8000',
+					changeOrigin: true,
+				},
 				'/gitee': {
 					target: 'https://gitee.com',
 					ws: true,

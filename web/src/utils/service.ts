@@ -66,7 +66,8 @@ function createService() {
 				}
 			}
 			if (!config.headers) config.headers = {};
-			if (token) config.headers.Authorization = 'JWT ' + token;
+			// 公开页/登录相关接口不要携带可能已过期的 token(否则后端会先认证失败 401)
+			if (token && !isPublicRoute() && !isAuthEndpoint(config.url)) config.headers.Authorization = 'JWT ' + token;
 			// 统一发送当前语言(后端 get_title 可用 Accept-Language 兜底解析菜单标题语言)
 			const lang = (Local.get('themeConfig') as any)?.globalI18n || i18n.global.locale.value || 'en';
 			config.headers['Accept-Language'] = lang;

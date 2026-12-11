@@ -13,9 +13,16 @@
 
 				<div v-else-if="state === 'ok'" class="success-box">
 					<div class="done-ico ok"><el-icon><ele-CircleCheck /></el-icon></div>
-					<h1 class="card-title">{{ $t('message.pages.signup.verifySuccess') }}</h1>
-					<p class="card-subtitle">{{ $t('message.pages.signup.verifySubtitle', { company }) }}</p>
-					<div class="card-actions">
+					<h1 class="card-title">{{ trialActivated ? $t('message.pages.signup.trialActivatedTitle') : $t('message.pages.signup.verifySuccess') }}</h1>
+					<p class="card-subtitle">
+						{{ trialActivated
+							? $t('message.pages.signup.trialActivatedSubtitle', { company, days: trialDays })
+							: $t('message.pages.signup.verifySubtitle', { company }) }}
+					</p>
+					<div class="card-actions" v-if="trialActivated">
+						<el-button type="primary" round @click="$router.push('/login')">{{ $t('message.pages.signup.goLogin') }}</el-button>
+					</div>
+					<div class="card-actions" v-else>
 						<el-button type="primary" round @click="goPay">{{ $t('message.pages.signup.goPay') }}</el-button>
 						<el-button round @click="$router.push('/login')">{{ $t('message.pages.signup.later') }}</el-button>
 					</div>
@@ -70,6 +77,8 @@ const siteLogo = computed(() => {
 const state = ref<'verifying' | 'ok' | 'err'>('verifying');
 const errorMsg = ref('');
 const company = ref('');
+const trialActivated = ref(false);
+const trialDays = ref(14);
 
 onMounted(async () => {
 	const token = (route.query?.token as string) || '';
@@ -85,6 +94,8 @@ onMounted(async () => {
 		if (res.code === 2000) {
 			state.value = 'ok';
 			company.value = res.data?.company || '';
+			trialActivated.value = !!res.data?.trial_activated;
+			if (Number(res.data?.trial_days) > 0) trialDays.value = Number(res.data.trial_days);
 		} else {
 			state.value = 'err';
 			errorMsg.value = res.msg || t('message.pages.signup.verifyFailed');

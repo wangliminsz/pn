@@ -400,8 +400,9 @@ def daily_notify_task(tenant_ids=None, target_date=None):
 @shared_task
 def auto_deactivate_expired_tenants():
     """
-    每日扫描: 试用/正式租户到期(expire_time<now 且 is_active=True)自动停用, 并告警
-    避免到期客户仍占用 bot 配额
+    每日扫描: 试用/正式租户到期(expire_time<now 且 is_active=True)只发送告警
+    - 到期后不再自动停用租户(is_active 保留给管理员封禁使用)
+    - 前端首页显示红色 Expired 提醒, 其它功能继续可用
     """
     from django.utils import timezone
     from dvadmin.notify.services import send_simple_alert
@@ -411,10 +412,9 @@ def auto_deactivate_expired_tenants():
     expired = Tenant.objects.filter(is_active=True, expire_time__isnull=False, expire_time__lt=now)
     count = 0
     for t in expired:
-        t.is_active = False
-        t.save(update_fields=["is_active"])
         count += 1
-        msg = f"[到期停用] 租户={t.name}({t.tenant_code}) 已过服务到期时间 {t.expire_time}, 已自动停用"
+        plan = t.get_plan_type_display() if hasattr(t, "get_plan_type_display") else t.plan_type
+        msg = f"[到期提醒] 租户={t.name}({t.tenant_code}) 类型={plan} 已过服务到期时间 {t.expire_time}, 请提醒续费(功能保持可用)"
         logger.warning(msg)
         send_simple_alert(msg)
     return count

@@ -22,7 +22,7 @@
 			<div class="head">
 				<span class="eyebrow">Secure checkout</span>
 				<h1>Review your proNotify plan</h1>
-				<p>Confirm your plan and billing details, then create your account to continue to PromptPay payment.</p>
+				<p>Confirm your plan and billing details, then create your account to continue to secure payment.</p>
 			</div>
 
 			<div class="grid">
@@ -34,20 +34,20 @@
 							<b>{{ plan.name }}</b>
 							<small>{{ plan.billingDays }} days of workspace access</small>
 						</div>
-						<div class="product-price">{{ formatTHB(plan.priceTHB) }}</div>
+						<div class="product-price">{{ plan.currencySymbol }}{{ plan.price.toLocaleString('en-US') }}</div>
 					</div>
 
 					<dl class="lines">
 						<div><dt>Billing cycle</dt><dd>{{ plan.billingDays }} days</dd></div>
-						<div><dt>Price</dt><dd>{{ formatTHB(plan.priceTHB) }} THB</dd></div>
+						<div><dt>Price</dt><dd>{{ plan.currencySymbol }}{{ plan.price.toLocaleString('en-US') }} {{ plan.currency }}</dd></div>
 						<div><dt>Auto-renewal</dt><dd>Not enabled</dd></div>
 						<div><dt>Payment method</dt><dd>{{ plan.paymentMethod }}</dd></div>
-						<div><dt>Currency</dt><dd>THB (Thai Baht)</dd></div>
+						<div><dt>Currency</dt><dd>{{ plan.currency }}</dd></div>
 					</dl>
 
 					<div class="total">
 						<span>Total due today</span>
-						<b>{{ formatTHB(plan.priceTHB) }}</b>
+						<b>{{ plan.currencySymbol }}{{ plan.price.toLocaleString('en-US') }}</b>
 					</div>
 
 					<div class="actions">
@@ -55,7 +55,7 @@
 						<router-link to="/login" class="btn ghost wide">Already have an account? Sign in</router-link>
 					</div>
 					<p class="fine">
-						After email verification you will be taken to a secure PromptPay page to complete payment. Your plan activates after the payment is confirmed.
+						After email verification you will be taken to a secure payment page to complete payment. Your plan activates after the payment is confirmed.
 					</p>
 				</section>
 
@@ -65,7 +65,7 @@
 						<ol class="steps">
 							<li><span>1</span><div><b>Create your account</b><small>Enter your email, company name and password.</small></div></li>
 							<li><span>2</span><div><b>Verify your email</b><small>Click the verification link sent to your inbox.</small></div></li>
-							<li><span>3</span><div><b>Scan the PromptPay QR</b><small>Pay {{ formatTHB(plan.priceTHB) }} securely.</small></div></li>
+							<li><span>3</span><div><b>Complete payment</b><small>Pay {{ plan.currencySymbol }}{{ plan.price.toLocaleString('en-US') }} with {{ plan.paymentMethod }}.</small></div></li>
 							<li><span>4</span><div><b>Start adding properties</b><small>Your workspace is ready once payment is confirmed.</small></div></li>
 						</ol>
 					</section>
@@ -106,7 +106,7 @@
 import { onMounted, ref } from 'vue';
 import logo from '/@/assets/img/proNotify_logo_trans.png';
 import { NextLoading } from '/@/utils/loading';
-import { BUSINESS, PLAN, LEGAL_LINKS, formatTHB, fetchPublicPlan } from '/@/views/public/business';
+import { BUSINESS, PLAN, LEGAL_LINKS, fetchPublicPlan } from '/@/views/public/business';
 
 const plan = ref({ ...PLAN });
 

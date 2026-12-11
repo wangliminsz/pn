@@ -13,6 +13,7 @@ import logging
 import random
 import time
 import uuid
+from urllib.parse import urlparse
 
 import requests
 from django.conf import settings
@@ -31,16 +32,116 @@ from dvadmin.utils.permission import SuperuserPermission
 logger = logging.getLogger(__name__)
 
 OMISE_API_BASE = "https://api.omise.co"
+CREEM_API_BASE_PROD = "https://api.creem.io"
+CREEM_API_BASE_TEST = "https://test-api.creem.io"
+
+PROVIDER_OMISE = "omise_promptpay"
+PROVIDER_CREEM = "creem"
+
+_CURRENCY_SYMBOLS = {
+    "THB": "฿",
+    "USD": "$",
+    "EUR": "€",
+    "CNY": "¥",
+    "GBP": "£",
+    "JPY": "¥",
+}
+
+
+def _payment_provider():
+    """规范化支付提供商: omise_promptpay / creem / ''"""
+    provider = str(getattr(settings, "PAYMENT_PROVIDER", "") or "").strip().lower()
+    if provider in ("omise", "promptpay", "omise_promptpay"):
+        return PROVIDER_OMISE
+    if provider == "creem":
+        return PROVIDER_CREEM
+    return provider
+
+
+def _is_creem():
+    return _payment_provider() == PROVIDER_CREEM
 
 
 def _payment_enabled():
-    return bool(getattr(settings, "PAYMENT_PROVIDER", ""))
+    return bool(_payment_provider())
 
 
 def _amount_satang():
-    """支付金额(支付单位=泰铢*100)"""
+    """Omise/PromptPay 支付金额(支付单位=泰铢*100)"""
     thb = int(getattr(settings, "PAYMENT_AMOUNT_THB", 0) or 0)
     return max(0, thb * 100)
+
+
+def _creem_currency():
+    return str(getattr(settings, "CREEM_PAYMENT_CURRENCY", "USD") or "USD").strip().upper()
+
+
+def _creem_amount_minor():
+    """Creem 支付金额(最小货币单位, 例如美元分)"""
+    amount = getattr(settings, "CREEM_PAYMENT_AMOUNT_USD", None)
+    if amount in (None, ""):
+        amount = getattr(settings, "CREEM_PAYMENT_AMOUNT", None)
+    try:
+        return max(0, int(round(float(amount or 0) * 100)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _payment_amount_minor():
+    return _creem_amount_minor() if _is_creem() else _amount_satang()
+
+
+def _payment_currency():
+    return _creem_currency().lower() if _is_creem() else "thb"
+
+
+def _currency_symbol(code=None):
+    code = str(code or _payment_currency()).upper()
+    return _CURRENCY_SYMBOLS.get(code, code)
+
+
+def _creem_api_base():
+    key = str(getattr(settings, "CREEM_API_KEY", "") or "")
+    return CREEM_API_BASE_TEST if key.startswith("creem_test_") else CREEM_API_BASE_PROD
+
+
+def _payment_success_url(purpose):
+    # 优先按用途单独配置, 再回退到通用 CREEM_SUCCESS_URL, 最后用 FRONTEND_BASE 拼默认路径
+    specific_key = f"CREEM_SUCCESS_URL_{str(purpose).upper()}"
+    override = str(getattr(settings, specific_key, "") or "").strip()
+    if not override:
+        override = str(getattr(settings, "CREEM_SUCCESS_URL", "") or "").strip()
+    if override:
+        return override
+    base = str(getattr(settings, "FRONTEND_BASE", "") or "").rstrip("/")
+    path = "#/signup/pay" if purpose == "signup" else "#/payment"
+    return f"{base}/{path}" if base else path
+
+
+def _origin_allowed(origin):
+    """只接受当前站点白名单内的 Origin, 防止开放重定向"""
+    try:
+        host = (urlparse(origin).hostname or "").lower()
+    except ValueError:
+        return False
+    if not host:
+        return False
+    if host in ("localhost", "127.0.0.1"):
+        return True
+    for allowed in getattr(settings, "ALLOWED_HOSTS", []) or []:
+        allowed = str(allowed).lower().lstrip(".")
+        if allowed and (host == allowed or host.endswith("." + allowed)):
+            return True
+    return False
+
+
+def _request_success_url(purpose, request):
+    """优先回跳到用户当前访问的站点(localhost/ngrok/正式域名), 保持登录态同源"""
+    origin = str(request.headers.get("Origin") or "").strip().rstrip("/")
+    if origin and _origin_allowed(origin):
+        path = "#/signup/pay" if purpose == "signup" else "#/payment"
+        return f"{origin}/{path}"
+    return _payment_success_url(purpose)
 
 
 def _renew_days():
@@ -48,25 +149,39 @@ def _renew_days():
 
 
 def _expire_seconds():
-    """支付超时时间(秒), 默认 15 分钟(900), 超时后自动把 charge 标记为失败"""
+    """支付超时时间(秒), 默认 15 分钟(900), 超时后自动把 charge 标记为失败
+    - Omise: PAYMENT_EXPIRE_SECONDS (PromptPay 二维码有效期)
+    - Creem: CREEM_CHECKOUT_EXPIRE_SECONDS (仅本地页面倒计时/本地作废, Creem 未公开过期时长)
+    """
+    if _is_creem():
+        return int(getattr(settings, "CREEM_CHECKOUT_EXPIRE_SECONDS", 900) or 900)
     return int(getattr(settings, "PAYMENT_EXPIRE_SECONDS", 900) or 900)
 
 
 def _is_dev_mode():
-    """离线开发模式: 未启用支付 或 未配任何支付网关密钥(此时生成本地伪二维码)"""
-    if not _payment_enabled():
+    """离线开发模式: 未启用支付 或 当前支付商未配密钥(此时生成本地伪二维码)"""
+    provider = _payment_provider()
+    if not provider:
         return True
-    if not getattr(settings, "OMISE_SECRET_KEY", ""):
-        return True
-    return False
+    if provider == PROVIDER_CREEM:
+        return not bool(getattr(settings, "CREEM_API_KEY", ""))
+    if provider == PROVIDER_OMISE:
+        return not bool(getattr(settings, "OMISE_SECRET_KEY", ""))
+    return True
 
 
 def _is_test_mode():
     """测试模式: 使用支付网关 test 密钥(可调用 /simulate/ 模拟支付成功)"""
-    if not _payment_enabled():
+    provider = _payment_provider()
+    if not provider:
         return False
-    secret = getattr(settings, "OMISE_SECRET_KEY", "") or ""
-    return bool(secret) and secret.startswith(("skey_test_", "skey_omise_test_", "skey_test"))
+    if provider == PROVIDER_CREEM:
+        key = str(getattr(settings, "CREEM_API_KEY", "") or "")
+        return key.startswith("creem_test_")
+    if provider == PROVIDER_OMISE:
+        secret = str(getattr(settings, "OMISE_SECRET_KEY", "") or "")
+        return bool(secret) and secret.startswith(("skey_test_", "skey_omise_test_", "skey_test"))
+    return False
 
 
 def _is_live_mode():
@@ -155,7 +270,8 @@ def _mark_paid(payment):
     new_expire = base + timedelta(days=payment.extend_days or _renew_days())
     tenant.expire_time = new_expire
     tenant.is_active = True  # 续费即恢复启用(若是被停用)
-    tenant.save(update_fields=["expire_time", "is_active"])
+    tenant.plan_type = "paid"  # 试用用户首次付款后转为正式客户
+    tenant.save(update_fields=["expire_time", "is_active", "plan_type"])
 
     payment.status = "paid"
     payment.paid_at = now
@@ -262,10 +378,10 @@ def _on_tenant_created(tenant, user, paid=False):
     _create_sample_property(tenant, user)
 
 
-def _activate_signup_user(user, extend_days=None, paid=False):
+def _activate_signup_user(user, extend_days=None, paid=False, plan_type="paid"):
     """给已登记的注册用户创建租户并绑定 tenant_manager + 全套角色权限(幂等, 可复用)
-    - 供 signup 付费成功(_create_tenant_from_signup) 与 超管关闭付费开关后的免付费开通共用
-    - paid=True(付费开通)/False(免付费), 仅用于飞书通知文案
+    - 供 signup 付费成功(_create_tenant_from_signup)、免费试用开通、免付费开通共用
+    - paid 仅用于飞书通知文案; plan_type 决定 trial / paid
     返回: 更新后的 User 实例(带 tenant); 已存在租户也返回 User; 非法/未授权返回 None
     """
     from dvadmin.system.models import Users
@@ -287,7 +403,7 @@ def _activate_signup_user(user, extend_days=None, paid=False):
             tenant_code=_gen_tenant_code(),
             contact_name=company,
             contact_phone=user.mobile or "",
-            plan_type="paid",
+            plan_type=plan_type,
             is_active=True,
             expire_time=timezone.now() + timedelta(days=extend_days or _renew_days()),
             referral_code=Tenant.make_referral_code(),
@@ -374,6 +490,124 @@ def _create_omise_charge(amount_satang, metadata=None, expire_seconds=None):
     return True, data
 
 
+def _creem_api_headers():
+    return {
+        "x-api-key": str(getattr(settings, "CREEM_API_KEY", "") or ""),
+        "Content-Type": "application/json",
+    }
+
+
+def _creem_checkout_redirect_url(url):
+    """部分网络下 creem.io 主域名被重置, 可配置改用 www.creem.io 打开收银台"""
+    url = str(url or "")
+    if getattr(settings, "CREEM_CHECKOUT_USE_WWW", False) and url.startswith("https://creem.io/"):
+        return "https://www.creem.io/" + url[len("https://creem.io/"):]
+    return url
+
+
+def _user_contact_email(user):
+    """Creem 收银台预填邮箱: 优先用登录名(proNotify 用邮箱登录), 否则回退 email 字段"""
+    username = str(getattr(user, "username", "") or "").strip()
+    email = str(getattr(user, "email", "") or "").strip()
+    if "@" in username:
+        return username
+    # 跳过初始化账号的占位邮箱, 避免 Creem 收银台预填错误地址
+    if email and "django-vue-admin.com" not in email:
+        return email
+    return None
+
+
+def _user_contact_name(user):
+    """Creem 收银台预填姓名: 优先用户显示名(name/公司名), 再拼 first/last name"""
+    name = str(getattr(user, "name", "") or "").strip()
+    if name:
+        return name
+    full_name = " ".join(
+        part for part in (
+            str(getattr(user, "first_name", "") or "").strip(),
+            str(getattr(user, "last_name", "") or "").strip(),
+        ) if part
+    )
+    return full_name or None
+
+
+def _create_creem_checkout(amount_minor, metadata=None, purpose="renewal", customer_email=None, customer_name=None, success_url=None):
+    """调用 Creem API 创建 hosted checkout, 返回 (ok, data|error)"""
+    api_key = str(getattr(settings, "CREEM_API_KEY", "") or "")
+    if not api_key:
+        return False, {"error": _("Payment gateway is not configured")}
+    product_id = str(getattr(settings, "CREEM_PRODUCT_ID", "") or "").strip()
+    if not product_id:
+        return False, {"error": _("Creem product is not configured")}
+
+    payload = {
+        "product_id": product_id,
+        "request_id": f"{purpose}-{uuid.uuid4().hex[:16]}",
+        "success_url": success_url or _payment_success_url(purpose),
+        "metadata": {"purpose": purpose},
+    }
+    if amount_minor > 0:
+        payload["custom_price"] = int(amount_minor)
+    customer = {}
+    if customer_email:
+        customer["email"] = customer_email
+    if customer_name:
+        customer["name"] = customer_name
+    if customer:
+        payload["customer"] = customer
+    for key, value in (metadata or {}).items():
+        payload["metadata"][key] = value
+
+    try:
+        resp = requests.post(
+            f"{_creem_api_base()}/v1/checkouts",
+            headers=_creem_api_headers(),
+            json=payload,
+            timeout=20,
+        )
+    except requests.RequestException as e:
+        logger.warning("[PAYMENT] Creem 请求失败: %s", e)
+        return False, {"error": _("Unable to connect to payment gateway")}
+    if resp.status_code not in (200, 201):
+        logger.warning("[PAYMENT] Creem 创建 checkout 失败 %s: %s", resp.status_code, resp.text[:300])
+        return False, {"error": _("Failed to create Creem checkout (%(status)s)") % {"status": resp.status_code}}
+    data = resp.json()
+    if not data.get("checkout_url"):
+        return False, {"error": _("Payment gateway did not return a checkout URL")}
+    data["checkout_url"] = _creem_checkout_redirect_url(data.get("checkout_url"))
+    return True, data
+
+
+def _creem_fetch_checkout(charge_id):
+    """查询 Creem checkout 状态 (用于 webhook 兜底 / 前端轮询)"""
+    api_key = str(getattr(settings, "CREEM_API_KEY", "") or "")
+    if not api_key or not charge_id:
+        return None
+    try:
+        resp = requests.get(
+            f"{_creem_api_base()}/v1/checkouts",
+            headers=_creem_api_headers(),
+            params={"checkout_id": charge_id},
+            timeout=15,
+        )
+        if resp.status_code == 200:
+            return resp.json()
+        logger.warning("[PAYMENT] Creem 查询 checkout 失败 %s: %s", resp.status_code, resp.text[:200])
+    except requests.RequestException as e:
+        logger.warning("[PAYMENT] Creem 查询 checkout 出错: %s", e)
+    return None
+
+
+def _mark_creem_failed(payment):
+    """Creem 无 mark_as_failed API, 仅更新本地状态"""
+    if payment.status == "failed":
+        return payment, False
+    payment.status = "failed"
+    payment.save(update_fields=["status"])
+    logger.info("[PAYMENT] Creem checkout=%s 支付失败/超时", payment.charge_id)
+    return payment, True
+
+
 def _dev_qr_svg(amount_thb):
     """开发模式: 生成一个带金额信息的测试二维码(SVG data URI)"""
     text = f"pronotify renewal THB {amount_thb}"
@@ -401,25 +635,38 @@ def _dev_qr_svg(amount_thb):
 
 class PaymentConfigView(APIView):
     """支付配置(租户端支付页 / 超管端展示金额均可用)
-    返回: { enabled, amount_thb, amount_satang, currency, renew_days, dev_mode, qr_available }
+    返回 provider/金额/币种, 前端据此切换 PromptPay QR 或 Creem hosted checkout
     """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        from dvadmin.tenant.signup import signup_requires_payment
-        return SuccessResponse(data={
+        from dvadmin.tenant.signup import signup_requires_payment, signup_trial_days
+        provider = _payment_provider()
+        amount_minor = _payment_amount_minor()
+        currency = _payment_currency().upper()
+        data = {
+            "provider": provider,
             "enabled": _payment_enabled(),
+            "amount": amount_minor / 100,
+            "amount_minor": amount_minor,
+            "currency": currency,
+            "currency_symbol": _currency_symbol(currency),
             "amount_thb": int(getattr(settings, "PAYMENT_AMOUNT_THB", 0) or 0),
             "amount_satang": _amount_satang(),
-            "currency": "thb",
             "renew_days": _renew_days(),
             "expire_seconds": _expire_seconds(),
             "dev_mode": _is_dev_mode(),
             "test_mode": _is_test_mode(),
-            "qr_available": True,
+            "qr_available": not _is_creem(),
+            "checkout_available": _is_creem(),
             "signup_require_payment": signup_requires_payment(),
-        })
+            "signup_trial_days": signup_trial_days(),
+        }
+        if _is_creem():
+            data["creem_product_id"] = str(getattr(settings, "CREEM_PRODUCT_ID", "") or "")
+            data["success_url"] = _payment_success_url("renewal")
+        return SuccessResponse(data=data)
 
 
 class CreatePromptPayView(APIView):
@@ -436,20 +683,38 @@ class CreatePromptPayView(APIView):
         if not request.user.is_superuser and not request.user.role.filter(key="tenant_manager").exists():
             return ErrorResponse(msg=_("Only tenant managers can renew"))
 
-        amount_satang = _amount_satang()
-        if amount_satang <= 0:
+        amount_minor = _payment_amount_minor()
+        if amount_minor <= 0:
             return ErrorResponse(msg=_("Renewal amount is not configured"))
+        provider = _payment_provider()
+        currency = _payment_currency()
 
         # 取消该租户仍在等待中的 charge(避免重复二维码)
         for p in TenantPayment.objects.filter(tenant=tenant, status="pending"):
             p.status = "failed"
             p.save(update_fields=["status"])
 
+        qr_url = None
+        checkout_url = None
         if _is_dev_mode():
             charge_id = f"dev_{uuid.uuid4().hex[:12]}"
-            qr_url = _dev_qr_svg(int(amount_satang / 100))
+            if not _is_creem():
+                qr_url = _dev_qr_svg(int(amount_minor / 100))
+        elif _is_creem():
+            ok, data = _create_creem_checkout(
+                amount_minor,
+                metadata={"tenant_id": tenant.id},
+                purpose="renewal",
+                customer_email=_user_contact_email(request.user),
+                customer_name=_user_contact_name(request.user),
+                success_url=_request_success_url("renewal", request),
+            )
+            if not ok:
+                return ErrorResponse(msg=data.get("error", _("Failed to create charge")))
+            charge_id = data.get("id")
+            checkout_url = data.get("checkout_url")
         else:
-            ok, data = _create_omise_charge(amount_satang, metadata={"tenant_id": tenant.id}, expire_seconds=_expire_seconds())
+            ok, data = _create_omise_charge(amount_minor, metadata={"tenant_id": tenant.id}, expire_seconds=_expire_seconds())
             if not ok:
                 return ErrorResponse(msg=data.get("error", _("Failed to create charge")))
             charge_id = data.get("id")
@@ -460,21 +725,28 @@ class CreatePromptPayView(APIView):
         payment = TenantPayment.objects.create(
             tenant=tenant,
             charge_id=charge_id,
-            amount=amount_satang,
-            currency="thb",
+            amount=amount_minor,
+            currency=currency,
             status="pending",
             extend_days=_renew_days(),
         )
-        logger.info("[PAYMENT] 创建续费 charge tenant=%s charge=%s dev=%s", tenant.name, charge_id, _is_dev_mode())
+        logger.info("[PAYMENT] 创建续费 charge tenant=%s provider=%s charge=%s dev=%s",
+                    tenant.name, provider, charge_id, _is_dev_mode())
         return SuccessResponse(data={
             "payment_id": payment.id,
+            "provider": provider,
             "charge_id": charge_id,
             "qr_code_url": qr_url,
-            "amount_thb": int(amount_satang / 100),
-            "amount_satang": amount_satang,
-            "currency": "thb",
+            "checkout_url": checkout_url,
+            "amount": amount_minor / 100,
+            "amount_minor": amount_minor,
+            "currency": currency.upper(),
+            "currency_symbol": _currency_symbol(currency),
+            "amount_thb": int(amount_minor / 100) if currency == "thb" else None,
+            "amount_satang": amount_minor if currency == "thb" else 0,
             "renew_days": _renew_days(),
             "dev_mode": _is_dev_mode(),
+            "test_mode": _is_test_mode(),
             "expire_seconds": _expire_seconds(),
         })
 
@@ -500,20 +772,38 @@ class CreateSignupPromptPayView(APIView):
         if again:
             return ErrorResponse(msg=_("Already paid and activated, please sign in"))
 
-        amount_satang = _amount_satang()
-        if amount_satang <= 0:
+        amount_minor = _payment_amount_minor()
+        if amount_minor <= 0:
             return ErrorResponse(msg=_("Renewal amount is not configured"))
+        provider = _payment_provider()
+        currency = _payment_currency()
 
         # 取消该用户仍在等待中的 signup charge(避免重复二维码)
         for p in TenantPayment.objects.filter(signup_user=user, status="pending"):
             p.status = "failed"
             p.save(update_fields=["status"])
 
+        qr_url = None
+        checkout_url = None
         if _is_dev_mode():
             charge_id = f"dev_{uuid.uuid4().hex[:12]}"
-            qr_url = _dev_qr_svg(int(amount_satang / 100))
+            if not _is_creem():
+                qr_url = _dev_qr_svg(int(amount_minor / 100))
+        elif _is_creem():
+            ok, data = _create_creem_checkout(
+                amount_minor,
+                metadata={"signup_user": user.id},
+                purpose="signup",
+                customer_email=_user_contact_email(user),
+                customer_name=_user_contact_name(user),
+                success_url=_request_success_url("signup", request),
+            )
+            if not ok:
+                return ErrorResponse(msg=data.get("error", _("Failed to create charge")))
+            charge_id = data.get("id")
+            checkout_url = data.get("checkout_url")
         else:
-            ok, data = _create_omise_charge(amount_satang, metadata={"signup_user": user.id}, expire_seconds=_expire_seconds())
+            ok, data = _create_omise_charge(amount_minor, metadata={"signup_user": user.id}, expire_seconds=_expire_seconds())
             if not ok:
                 return ErrorResponse(msg=data.get("error", _("Failed to create charge")))
             charge_id = data.get("id")
@@ -526,21 +816,28 @@ class CreateSignupPromptPayView(APIView):
             signup_user=user,
             tenant=None,
             charge_id=charge_id,
-            amount=amount_satang,
-            currency="thb",
+            amount=amount_minor,
+            currency=currency,
             status="pending",
             extend_days=_renew_days(),
         )
-        logger.info("[PAYMENT] 创建 signup charge user=%s charge=%s dev=%s", user.username, charge_id, _is_dev_mode())
+        logger.info("[PAYMENT] 创建 signup charge user=%s provider=%s charge=%s dev=%s",
+                    user.username, provider, charge_id, _is_dev_mode())
         return SuccessResponse(data={
             "payment_id": payment.id,
+            "provider": provider,
             "charge_id": charge_id,
             "qr_code_url": qr_url,
-            "amount_thb": int(amount_satang / 100),
-            "amount_satang": amount_satang,
-            "currency": "thb",
+            "checkout_url": checkout_url,
+            "amount": amount_minor / 100,
+            "amount_minor": amount_minor,
+            "currency": currency.upper(),
+            "currency_symbol": _currency_symbol(currency),
+            "amount_thb": int(amount_minor / 100) if currency == "thb" else None,
+            "amount_satang": amount_minor if currency == "thb" else 0,
             "renew_days": _renew_days(),
             "dev_mode": _is_dev_mode(),
+            "test_mode": _is_test_mode(),
             "expire_seconds": _expire_seconds(),
         })
 
@@ -576,34 +873,52 @@ class PaymentStatusView(APIView):
                     return ErrorResponse(msg=_("No permission to view this payment record"))
 
         # 非 dev 模式: 主动向支付网关查询一次最新状态
-        if not _is_dev_mode() and payment.status == "pending":
-            try:
-                secret = getattr(settings, "OMISE_SECRET_KEY", "")
-                resp = requests.get(
-                    f"{OMISE_API_BASE}/charges/{charge_id}",
-                    auth=(secret, ""),
-                    timeout=15,
-                )
-                if resp.status_code == 200:
-                    data = resp.json()
-                    if data.get("status") == "successful":
+        if not _is_dev_mode() and payment.status != "paid":
+            if _is_creem():
+                # Creem 即使本地已 failed 也回查一次, 避免用户超时后仍完成支付却被漏掉
+                data = _creem_fetch_checkout(charge_id)
+                if data:
+                    if data.get("status") == "completed":
                         _mark_paid(payment)
-            except requests.RequestException as e:
-                logger.warning("[PAYMENT] 查询支付网关 charge 失败: %s", e)
+                    elif data.get("status") in ("expired", "failed"):
+                        _mark_creem_failed(payment)
+            elif payment.status == "pending":
+                try:
+                    secret = getattr(settings, "OMISE_SECRET_KEY", "")
+                    resp = requests.get(
+                        f"{OMISE_API_BASE}/charges/{charge_id}",
+                        auth=(secret, ""),
+                        timeout=15,
+                    )
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        if data.get("status") == "successful":
+                            _mark_paid(payment)
+                except requests.RequestException as e:
+                    logger.warning("[PAYMENT] 查询支付网关 charge 失败: %s", e)
 
-        now = timezone.now()
         expired = _is_expired(payment)
         if expired:
             # 超时未支付: 自动在支付网关标记失败 + 本地记录失败(幂等, 只做一次)
-            _mark_failed(payment)
+            if _is_creem():
+                _mark_creem_failed(payment)
+            else:
+                _mark_failed(payment)
+        currency = (payment.currency or "thb").upper()
         return SuccessResponse(data={
             "payment_id": payment.id,
+            "provider": _payment_provider(),
+            "purpose": payment.purpose,
             "charge_id": payment.charge_id,
             "status": payment.status,
             "paid": payment.status == "paid",
             "failed": payment.status == "failed",
             "expired": bool(expired),
-            "amount_thb": int(payment.amount / 100),
+            "amount": payment.amount / 100,
+            "amount_minor": payment.amount,
+            "currency": currency,
+            "currency_symbol": _currency_symbol(currency),
+            "amount_thb": int(payment.amount / 100) if currency == "THB" else None,
             "extend_days": payment.extend_days,
             "expire_seconds": _expire_seconds(),
             "new_expire_time": payment.tenant.expire_time.strftime("%Y-%m-%d %H:%M:%S") if payment.tenant and payment.tenant.expire_time else None,
@@ -685,6 +1000,63 @@ class PaymentWebhookView(APIView):
         return False
 
 
+class CreemWebhookView(APIView):
+    """Creem webhook: checkout.completed -> 支付成功续期/建租户
+    URL: POST /api/tenant/payment/creem_webhook/
+
+    安全: 优先校验 `creem-signature` (HMAC-SHA256 hexdigest of raw body)。
+    未配置 CREEM_WEBHOOK_SECRET 时, 回查 Creem checkout 状态兜底。
+    """
+
+    permission_classes = []
+
+    def post(self, request):
+        secret = str(getattr(settings, "CREEM_WEBHOOK_SECRET", "") or "")
+        signature = request.META.get("HTTP_CREEM_SIGNATURE", "")
+        verified = False
+        if secret:
+            expected = hmac.new(secret.encode("utf-8"), request.body, hashlib.sha256).hexdigest()
+            verified = bool(signature) and hmac.compare_digest(expected, str(signature).strip().lower())
+            if not verified:
+                logger.warning("[PAYMENT] Creem webhook 签名校验失败")
+                return HttpResponse(status=401)
+        else:
+            logger.warning("[PAYMENT] CREEM_WEBHOOK_SECRET 未配置, 改用 API 回查验证")
+
+        event = request.data
+        if not isinstance(event, dict):
+            return SuccessResponse(data={"ok": False})
+        event_type = event.get("eventType") or event.get("type") or ""
+        obj = event.get("object") or {}
+        checkout_id = obj.get("id") or ""
+        logger.info("[PAYMENT] Creem webhook event=%s checkout=%s", event_type, checkout_id)
+        if not checkout_id:
+            return SuccessResponse(data={"ok": False, "error": "checkout not found"})
+
+        payment = TenantPayment.objects.filter(charge_id=checkout_id).first()
+        if payment is None:
+            logger.warning("[PAYMENT] Creem webhook 找不到 checkout %s", checkout_id)
+            return SuccessResponse(data={"ok": False, "error": "charge not found"})
+
+        if event_type == "checkout.completed":
+            order = obj.get("order") or {}
+            completed = (order.get("status") == "paid") or (obj.get("status") == "completed")
+            if not verified:
+                # 无签名密钥: 必须由 Creem API 确认 completed 才信任
+                remote = _creem_fetch_checkout(checkout_id)
+                if not remote or remote.get("status") != "completed":
+                    logger.warning("[PAYMENT] Creem webhook 未验证且 API 未确认完成, 拒绝")
+                    return HttpResponse(status=401)
+                completed = True
+            if completed:
+                _mark_paid(payment)
+            else:
+                _mark_creem_failed(payment)
+        elif event_type in ("checkout.failed", "checkout.expired"):
+            _mark_creem_failed(payment)
+        return SuccessResponse(data={"ok": True})
+
+
 class SimulatePayView(APIView):
     """开发/测试模式专用: 模拟某笔 charge 支付成功(等价于触发 webhook)
     - dev 模式(无密钥)或 test 模式(支付网关 test 密钥)可用; live 模式禁用"""
@@ -692,7 +1064,7 @@ class SimulatePayView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        if not (_is_dev_mode() or _is_test_mode()):
+        if not getattr(settings, "PAYMENT_DEV_SIMULATE", False) or not (_is_dev_mode() or _is_test_mode()):
             return ErrorResponse(msg=_("Not in dev/test mode, cannot simulate"))
         charge_id = request.data.get("charge_id")
         if not charge_id:

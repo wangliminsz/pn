@@ -277,17 +277,12 @@ def _bot_quota(line_bot, tenant):
 def _trial_active(tenant):
     """
     租户可用性检查:
-    - 未启用 -> 不可
-    - 试用/正式 且未过期 -> 可
+    - 未启用(管理员停用) -> 不可
+    - 到期后仍可继续使用(只显示续费提醒), 不锁提醒/群发功能
     """
     if tenant is None:
         return True
-    if not getattr(tenant, "is_active", True):
-        return False
-    expire_time = getattr(tenant, "expire_time", None)
-    if expire_time and expire_time < timezone.now():
-        return False
-    return True
+    return bool(getattr(tenant, "is_active", True))
 
 
 def _check_quota(line_bot, tenant, count=1):

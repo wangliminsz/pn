@@ -39,6 +39,7 @@ export default {
                     title: 'Workspace',
                     todayOverview: '，here is today\'s overview',
                     expiredHit: 'Expired · Click to renew',
+                    trialHit: 'Trial · {days} days left · Upgrade',
                     activeProperties: 'Active / Total',
                     upcoming3d: 'Next 3 days',
                     endingSoon: 'Expiring in 30 days',

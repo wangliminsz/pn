@@ -10,7 +10,8 @@ from dvadmin.tenant.broadcast import (BroadcastPreviewView, BroadcastSendView,
                                       BroadcastStatusView, BroadcastCleanView)
 from dvadmin.tenant.payment import (PaymentConfigView, CreatePromptPayView,
                                     PaymentStatusView, PaymentWebhookView,
-                                    SimulatePayView, CreateSignupPromptPayView)
+                                    CreemWebhookView, SimulatePayView,
+                                    CreateSignupPromptPayView)
 from dvadmin.tenant.signup import SendSignupView, VerifySignupView, ActivateFreeView
 
 system_url = routers.SimpleRouter()
@@ -31,6 +32,7 @@ urlpatterns = [
     path('payment/create/', CreatePromptPayView.as_view()),
     path('payment/status/', PaymentStatusView.as_view()),
     path('payment/webhook/', PaymentWebhookView.as_view()),
+    path('payment/creem_webhook/', CreemWebhookView.as_view()),
     path('payment/simulate/', SimulatePayView.as_view()),
     path('signup/send/', SendSignupView.as_view()),
     path('signup/verify/', VerifySignupView.as_view()),

@@ -43,13 +43,17 @@ sys.path.insert(0, os.path.join(PLUGINS_PATH))
 DEBUG = locals().get("DEBUG", True)
 # ALLOWED_HOSTS = locals().get("ALLOWED_HOSTS", ["*"])
 
-ALLOWED_HOSTS = [
-    "pronotify.site",    
+# 优先使用 env.py 中的 ALLOWED_HOSTS(方便本地 ngrok/穿透), 再合并默认域名
+ALLOWED_HOSTS = list(locals().get("ALLOWED_HOSTS", []) or [])
+for _host in [
+    "pronotify.site",
     "m.pronotify.site",
     "www.pronotify.site",
     "127.0.0.1",
-    "localhost",   # add this for local curl test
-]
+    "localhost",
+]:
+    if _host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_host)
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 

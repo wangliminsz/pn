@@ -14,9 +14,12 @@ export const BUSINESS = {
 
 export const PLAN = {
 	name: 'proNotify Annual Plan',
+	price: 3000,
 	priceTHB: 3000,
 	billingDays: 365,
 	currency: 'THB',
+	currencySymbol: '฿',
+	provider: 'omise_promptpay',
 	autoRenew: false,
 	paymentMethod: 'PromptPay QR'
 };
@@ -31,16 +34,23 @@ export const LEGAL_LINKS = {
 
 export const formatTHB = (amount: number) => `฿${amount.toLocaleString('en-US')}`;
 
+export const formatMoney = (amount: number, symbol = '฿') => `${symbol}${amount.toLocaleString('en-US')}`;
+
 export async function fetchPublicPlan() {
 	try {
 		const json: any = await request({ url: '/api/tenant/payment/public_config/', method: 'get' });
 		const data = json?.data || {};
-		const amount = Number(data.amount_thb);
+		const amount = Number(data.amount ?? data.amount_thb);
+		const symbol = data.currency_symbol || (data.currency === 'USD' ? '$' : '฿');
+		const price = Number.isFinite(amount) && amount > 0 ? amount : PLAN.price;
 		return {
 			...PLAN,
-			priceTHB: Number.isFinite(amount) && amount > 0 ? amount : PLAN.priceTHB,
+			price,
+			priceTHB: price,
 			billingDays: Number(data.renew_days) > 0 ? Number(data.renew_days) : PLAN.billingDays,
 			currency: data.currency || PLAN.currency,
+			currencySymbol: symbol,
+			provider: data.provider || PLAN.provider,
 			autoRenew: Boolean(data.auto_renew),
 			paymentMethod: data.payment_method || PLAN.paymentMethod
 		};

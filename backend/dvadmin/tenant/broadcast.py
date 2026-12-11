@@ -31,11 +31,11 @@ def _manager_only(user):
 
 
 def _tenant_blocked(tenant):
-    """租户不可用(停用/已到期) → 群发不允许排队, 直接提示续费"""
+    """租户不可用(管理员停用) → 群发不允许排队; 到期不阻止, 只显示续费提醒"""
     if tenant is None:
         return False
-    from dvadmin.tenant.serializers import _tenant_expired
-    return _tenant_expired(tenant)
+    from dvadmin.tenant.serializers import _tenant_blocked
+    return _tenant_blocked(tenant)
 
 
 def _target_groups(tenant, property_ids=None):

@@ -178,8 +178,9 @@ router.beforeEach(async (to, from, next) => {
         NProgress.done();
     } else if (to.path === '/signup/pay') {
         // 开通支付页需要登录(未付费用户停留, 已付费用户由页面自检后跳走)
+        // 从 Creem 回跳时如果本地没有 token(如 ngrok/localhost 切换), 直接去登录页, 不要落在营销首页
         if (!token) {
-            next('/');
+            next('/login');
             NProgress.done();
         } else {
             next();

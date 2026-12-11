@@ -12,6 +12,10 @@
 						@click="$router.push('/payment')" :title="$t('message.pages.home.workspace.expiredHit')">
 						{{ $t('message.pages.home.workspace.expiredHit') }}
 					</el-tag>
+					<el-tag v-else-if="data.tenant?.plan_type === 'trial'" size="small" effect="plain" class="trial-hit"
+						@click="$router.push('/payment')" :title="$t('message.pages.home.workspace.trialHit', { days: data.tenant.days_left || 0 })">
+						{{ $t('message.pages.home.workspace.trialHit', { days: data.tenant.days_left || 0 }) }}
+					</el-tag>
 				</p>
 			</div>
 		</div>
@@ -431,6 +435,21 @@ const load = async () => {
 					--el-tag-bg-color: rgba(245, 108, 108, 0.18) !important;
 					--el-tag-border-color: rgba(245, 108, 108, 0.5) !important;
 					--el-tag-text-color: #f28f8f !important;
+				}
+			}
+			.trial-hit {
+				--el-tag-bg-color: rgba(64, 158, 255, 0.08) !important;
+				--el-tag-border-color: rgba(64, 158, 255, 0.3) !important;
+				--el-tag-text-color: #7fb8f5 !important;
+				font-weight: 400;
+				line-height: 18px;
+				height: 18px;
+				cursor: pointer;
+				transition: all 0.15s;
+				&:hover {
+					--el-tag-bg-color: rgba(64, 158, 255, 0.18) !important;
+					--el-tag-border-color: rgba(64, 158, 255, 0.5) !important;
+					--el-tag-text-color: #a9d0ff !important;
 				}
 			}
 		}

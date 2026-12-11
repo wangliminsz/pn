@@ -102,13 +102,13 @@
 			<div class="card-head">
 				<div class="head-left">
 					<span class="head-title">自助注册模式</span>
-					<span class="head-sub">关闭「需付费开通」后，新用户验证邮箱即可直接开通租户，无需走 PromptPay。</span>
+					<span class="head-sub">关闭「需付费开通」后，新用户验证邮箱会自动开通 14 天免费试用租户，无需付款；到期后仅显示续费提醒。</span>
 				</div>
 			</div>
 			<div class="signup-mode-row">
 				<div class="sm-left">
 					<span class="sm-label">需付费开通</span>
-					<span class="sm-desc">{{ signupRequirePayment ? '开启：注册→验证→PromptPay 付费→建租户' : '关闭：注册→验证→直接创建租户' }}</span>
+					<span class="sm-desc">{{ signupRequirePayment ? '开启：注册→验证→付费→建租户' : '关闭：注册→验证→自动开通 14 天试用租户' }}</span>
 				</div>
 				<div class="sm-right">
 					<el-switch v-model="signupRequirePayment" :loading="savingSignupMode" />

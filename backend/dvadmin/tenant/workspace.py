@@ -5,8 +5,10 @@
 - 房源快检(总数/临近到期/最近更新)
 """
 import calendar
+import math
 from datetime import date, datetime, timedelta
 
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
@@ -169,10 +171,16 @@ class TenantHomeView(APIView):
         recent = sorted(properties, key=lambda p: p.update_datetime or p.create_datetime, reverse=True)[:5]
 
         from dvadmin.tenant.serializers import _tenant_expired
+        now = timezone.now()
+        days_left = None
+        if tenant.expire_time:
+            days_left = max(0, math.ceil((tenant.expire_time - now).total_seconds() / 86400))
         return SuccessResponse(data={
             "tenant": {"id": tenant.id, "name": tenant.name, "tenant_code": tenant.tenant_code,
                        "sign_name": tenant.sign_name or "", "google_calendar_id": tenant.google_calendar_id or "",
                        "referral_code": tenant.referral_code or "",
+                       "plan_type": tenant.plan_type,
+                       "days_left": days_left,
                        "is_expired": _tenant_expired(tenant),
                        "expire_time": tenant.expire_time.strftime("%Y-%m-%d %H:%M:%S") if tenant.expire_time else None},
             "stats": {
@@ -241,10 +249,10 @@ class SendReminderNowView(APIView):
 
         user = request.user
         tenant = getattr(user, "tenant", None)
-        # 租户已到期/停用时如实告知, 以免用户误以为是网络/群权限问题
-        from dvadmin.tenant.serializers import _tenant_expired
-        if tenant is not None and _tenant_expired(tenant):
-            return SuccessResponse(data={"ok": False, "message": _("Tenant is expired or inactive, please renew your plan")})
+        # 只有管理员停用才阻止; 到期后仍允许使用, 首页显示续费提醒
+        from dvadmin.tenant.serializers import _tenant_blocked
+        if tenant is not None and _tenant_blocked(tenant):
+            return SuccessResponse(data={"ok": False, "message": _("Tenant is inactive, please contact support")})
         # 数据范围: 复用房源列表配置(经理=全部, 主管=本部门及以下, 员工=仅本人)
         visible = apply_owner_data_scope(
             request, Property.objects.filter(tenant=tenant) if tenant else Property.objects.none(),

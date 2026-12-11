@@ -39,6 +39,7 @@ export default {
                     title: '工作台',
                     todayOverview: '，这是今天的概览',
                     expiredHit: '已到期 · 点击续费',
+                    trialHit: '试用中 · 剩余 {days} 天 · 升级',
                     activeProperties: '有效房源 / 总数',
                     upcoming3d: '未来 3 天提醒',
                     endingSoon: '30 天内到期',

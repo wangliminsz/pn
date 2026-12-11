@@ -41,7 +41,8 @@ service.interceptors.request.use(
 				return Promise.reject(markAuthError(new Error('SESSION_EXPIRED')));
 			}
 		}
-		if (token) {
+		// 公开页/登录相关接口不要携带可能已过期的 token(否则后端会先认证失败 401)
+		if (token && !isPublicRoute() && !isAuthEndpoint(config.url)) {
 			config.headers!['Authorization'] = `JWT ${token}`;
 		}
 		// Send Accept-Language header on all requests (FNT-02 per D-02)
